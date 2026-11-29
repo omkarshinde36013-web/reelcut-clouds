@@ -1,0 +1,97 @@
+name: ReelCut Cloud Batch Renderer
+
+on:
+  workflow_dispatch:
+    inputs:
+      video_url:
+        description: 'Google Drive Share Link / Direct MP4 / YouTube URL'
+        required: true
+        type: string
+      mode:
+        description: 'Clip Selection Mode'
+        required: true
+        default: 'manual'
+        type: choice
+        options:
+          - manual
+          - autofind
+      clips:
+        description: 'Manual Clips (separate with ; ) e.g. 00:05:10-00:05:55 | Caption 😂 ; 00:12:00-00:12:45 | Part 2 🤣'
+        required: false
+        default: '00:05:10-00:05:55 | Funny moment 😂'
+        type: string
+      autofind_config:
+        description: 'Auto-Find Count x Length (only for autofind, e.g. 5x45)'
+        required: false
+        default: '5x45'
+        type: string
+      caption:
+        description: 'Default Top Caption (if clip has no custom caption)'
+        required: false
+        default: ''
+        type: string
+      watermark:
+        description: 'Watermark text (optional)'
+        required: false
+        default: ''
+        type: string
+      aspect_mode:
+        description: 'Framing Layout'
+        required: true
+        default: '1:1'
+        type: choice
+        options:
+          - '1:1'
+          - '4:3'
+          - 'original'
+      face_fix:
+        description: 'Face Width Fix (0.84 = Wide Fix, 0.75 = Strong, 1.0 = Off)'
+        required: true
+        default: '0.84'
+        type: choice
+        options:
+          - '0.84'
+          - '0.75'
+          - '1.0'
+      resolution:
+        description: 'Output Quality'
+        required: true
+        default: '720'
+        type: choice
+        options:
+          - '720'
+          - '1080'
+          - '540'
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Install FFmpeg & Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-noto-color-emoji fonts-dejavu-core
+          pip install -q pillow gdown yt-dlp
+
+      - name: Render Clips
+        env:
+          VIDEO_URL: ${{ inputs.video_url }}
+          MODE: ${{ inputs.mode }}
+          CLIPS: ${{ inputs.clips }}
+          AUTOFIND_CONFIG: ${{ inputs.autofind_config }}
+          CAPTION: ${{ inputs.caption }}
+          WATERMARK: ${{ inputs.watermark }}
+          ASPECT_MODE: ${{ inputs.aspect_mode }}
+          FACE_FIX: ${{ inputs.face_fix }}
+          RESOLUTION: ${{ inputs.resolution }}
+        run: python3 render.py
+
+      - name: Upload Finished Clips ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: rendered-clips
+          path: exports/*.mp4
+          retention-days: 3
