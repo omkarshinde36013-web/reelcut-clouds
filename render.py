@@ -200,7 +200,7 @@ def make_overlay_png(out_png, W, H, box_y, box_h, caption, watermark):
             lines.append(cur)
         gap = int(round(28 * scale))
         line_h = int(round(font_size * 1.25))
-                base_y = max(line_h * len(lines) + 20, box_y - gap)
+        base_y = max(line_h * len(lines) + 20, box_y - gap)
         for idx, line in enumerate(lines):
             y = base_y - (len(lines) - 1 - idx) * line_h
             draw_mixed_line(line, W // 2, y)
