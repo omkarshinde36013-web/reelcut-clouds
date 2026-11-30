@@ -16,7 +16,7 @@ on:
           - manual
           - autofind
       clips:
-        description: 'Manual Clips (separate with ; ) e.g. 00:05:10-00:05:55 | Caption 😂 ; 00:12:00-00:12:45 | Part 2 🤣'
+        description: 'Manual Clips (separate with ;) e.g. 00:05:10-00:05:55 | Caption 😂 ; 00:12:00-00:12:45 | Part 2'
         required: false
         default: '00:05:10-00:05:55 | Funny moment 😂'
         type: string
@@ -87,6 +87,7 @@ jobs:
           ASPECT_MODE: ${{ inputs.aspect_mode }}
           FACE_FIX: ${{ inputs.face_fix }}
           RESOLUTION: ${{ inputs.resolution }}
+          YT_COOKIES: ${{ secrets.YT_COOKIES }}
         run: python3 render.py
 
       - name: Upload Finished Clips ZIP
@@ -95,3 +96,4 @@ jobs:
           name: rendered-clips
           path: exports/*.mp4
           retention-days: 3
+
