@@ -4,29 +4,60 @@ on:
   workflow_dispatch:
     inputs:
       video_url:
-        description: 'Google Drive Share Link / Direct MP4 / YouTube URL'
+        description: 'YouTube URL / Google Drive Link / Direct MP4'
         required: true
         type: string
       mode:
-        description: 'Clip Selection Mode'
+        description: 'Clip Mode (split = Auto Parts, manual = Custom Times)'
         required: true
-        default: 'manual'
+        default: 'split'
         type: choice
         options:
+          - split
           - manual
-          - autofind
+      clip_count:
+        description: 'Number of Clips / Parts (1 to 30, for split mode)'
+        required: true
+        default: '20'
+        type: choice
+        options:
+          - '1'
+          - '2'
+          - '3'
+          - '4'
+          - '5'
+          - '6'
+          - '7'
+          - '8'
+          - '9'
+          - '10'
+          - '11'
+          - '12'
+          - '13'
+          - '14'
+          - '15'
+          - '16'
+          - '17'
+          - '18'
+          - '19'
+          - '20'
+          - '21'
+          - '22'
+          - '23'
+          - '24'
+          - '25'
+          - '26'
+          - '27'
+          - '28'
+          - '29'
+          - '30'
       clips:
-        description: 'Manual Clips (separate with ;) e.g. 00:05:10-00:05:55 | Caption 😂 ; 00:12:00-00:12:45 | Part 2'
+        description: 'For manual mode only (e.g. 00:05:10-00:05:55 | Caption 😂)'
         required: false
-        default: '00:05:10-00:05:55 | Funny moment 😂'
-        type: string
-      autofind_config:
-        description: 'Auto-Find Count x Length (only for autofind, e.g. 5x45)'
-        required: false
-        default: '5x45'
+        default: ''
         type: string
       caption:
-        description: 'Default Top Caption (if clip has no custom caption)'
+        description: 'Top Caption (Optional — use {part} for auto number e.g. Part {part} 😂)'
         required: false
         default: ''
         type: string
@@ -43,6 +74,7 @@ on:
         options:
           - '1:1'
           - '4:3'
+          - '9:16'
           - 'original'
       face_fix:
         description: 'Face Width Fix (0.84 = Wide Fix, 0.75 = Strong, 1.0 = Off)'
@@ -53,6 +85,17 @@ on:
           - '0.84'
           - '0.75'
           - '1.0'
+      zoom:
+        description: 'Video Zoom (1.0 = Normal, 1.25 = Medium, 1.5 = High)'
+        required: true
+        default: '1.0'
+        type: choice
+        options:
+          - '1.0'
+          - '1.15'
+          - '1.25'
+          - '1.35'
+          - '1.5'
       resolution:
         description: 'Output Quality'
         required: true
@@ -78,17 +121,17 @@ jobs:
           mkdir -p ~/.config/yt-dlp
           printf -- "--js-runtimes node\n--remote-components ejs:github\n" > ~/.config/yt-dlp/config
 
-
       - name: Render Clips
         env:
           VIDEO_URL: ${{ inputs.video_url }}
           MODE: ${{ inputs.mode }}
+          CLIP_COUNT: ${{ inputs.clip_count }}
           CLIPS: ${{ inputs.clips }}
-          AUTOFIND_CONFIG: ${{ inputs.autofind_config }}
           CAPTION: ${{ inputs.caption }}
           WATERMARK: ${{ inputs.watermark }}
           ASPECT_MODE: ${{ inputs.aspect_mode }}
           FACE_FIX: ${{ inputs.face_fix }}
+          ZOOM: ${{ inputs.zoom }}
           RESOLUTION: ${{ inputs.resolution }}
           YT_COOKIES: ${{ secrets.YT_COOKIES }}
         run: python3 render.py
@@ -99,4 +142,3 @@ jobs:
           name: rendered-clips
           path: exports/*.mp4
           retention-days: 3
-
