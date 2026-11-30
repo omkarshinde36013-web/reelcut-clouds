@@ -7,20 +7,35 @@ on:
         description: 'YouTube URL / Google Drive Link / Direct MP4'
         required: true
         type: string
-      mode:
-        description: 'Clip Mode (split = Auto Parts, manual = Custom Times)'
+      clip_type:
+        description: 'Clip Type (comedy / serious / punchline / sequential / manual)'
         required: true
-        default: 'split'
+        default: 'comedy'
         type: choice
         options:
-          - split
-          - manual
+          - 'comedy'
+          - 'serious'
+          - 'punchline'
+          - 'sequential'
+          - 'manual'
+      clip_length:
+        description: 'Clip Length (30 sec / 45 sec / 1 min / 2 min / auto)'
+        required: true
+        default: '1 min'
+        type: choice
+        options:
+          - '30 sec'
+          - '45 sec'
+          - '1 min'
+          - '2 min'
+          - 'auto'
       clip_count:
-        description: 'Number of Clips / Parts (1 to 30, for split mode)'
+        description: 'Number of Clips (1 to 30, or all for sequential)'
         required: true
         default: '20'
         type: choice
         options:
+          - 'all'
           - '1'
           - '2'
           - '3'
@@ -52,59 +67,51 @@ on:
           - '29'
           - '30'
       clips:
-        description: 'For manual mode only (e.g. 00:05:10-00:05:55 | Caption 😂)'
+        description: 'For manual type only (e.g. 00:05:10-00:05:55 | Caption 😂)'
         required: false
         default: ''
         type: string
       caption:
-        description: 'Top Caption (Optional — use {part} for auto number e.g. Part {part} 😂)'
+        description: 'Top Caption (Optional — use {part} for number e.g. Part {part} 😂)'
         required: false
         default: ''
         type: string
       watermark:
-        description: 'Watermark text (optional)'
+        description: 'Watermark Text + Emoji (optional, e.g. @tmkocedits.in0 😂)'
         required: false
         default: ''
         type: string
+      emoji_style:
+        description: 'Emoji Style for Watermark & Caption (ios = Default)'
+        required: true
+        default: 'ios'
+        type: choice
+        options:
+          - 'ios'
+          - 'android'
       aspect_mode:
-        description: 'Framing Layout'
+        description: 'Framing Layout & Quality'
         required: true
         default: '1:1'
         type: choice
         options:
           - '1:1'
+          - '1:1 (540p Low MB)'
+          - '1:1 (1080p HD)'
           - '4:3'
           - '9:16'
           - 'original'
-      face_fix:
-        description: 'Face Width Fix (0.84 = Wide Fix, 0.75 = Strong, 1.0 = Off)'
+      face_zoom:
+        description: 'Face Fix & Zoom (0.84 = Wide Face Fix)'
         required: true
-        default: '0.84'
+        default: '0.84 (Default)'
         type: choice
         options:
-          - '0.84'
-          - '0.75'
-          - '1.0'
-      zoom:
-        description: 'Video Zoom (1.0 = Normal, 1.25 = Medium, 1.5 = High)'
-        required: true
-        default: '1.0'
-        type: choice
-        options:
-          - '1.0'
-          - '1.15'
-          - '1.25'
-          - '1.35'
-          - '1.5'
-      resolution:
-        description: 'Output Quality'
-        required: true
-        default: '720'
-        type: choice
-        options:
-          - '720'
-          - '1080'
-          - '540'
+          - '0.84 (Default)'
+          - '0.84 + 1.25x Zoom'
+          - '0.84 + 1.4x Zoom'
+          - '0.75 (Strong Face)'
+          - '1.0 (Off)'
 
 jobs:
   render:
@@ -113,26 +120,27 @@ jobs:
       - name: Checkout repo
         uses: actions/checkout@v4
 
-      - name: Install FFmpeg & Tools
+      - name: Install FFmpeg, iOS Emojis & Tools
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg fonts-noto-color-emoji fonts-dejavu-core
           pip install -q -U pillow gdown "yt-dlp[default]"
+          curl -fsSL -L -o ios_emoji.ttf "https://github.com/samuelngs/apple-emoji-linux/releases/latest/download/AppleColorEmoji.ttf" || curl -fsSL -L -o ios_emoji.ttf "https://github.com/zhdsmy/apple-emoji/releases/latest/download/AppleColorEmoji.ttf" || true
           mkdir -p ~/.config/yt-dlp
           printf -- "--js-runtimes node\n--remote-components ejs:github\n" > ~/.config/yt-dlp/config
 
       - name: Render Clips
         env:
           VIDEO_URL: ${{ inputs.video_url }}
-          MODE: ${{ inputs.mode }}
+          CLIP_TYPE: ${{ inputs.clip_type }}
+          CLIP_LENGTH: ${{ inputs.clip_length }}
           CLIP_COUNT: ${{ inputs.clip_count }}
           CLIPS: ${{ inputs.clips }}
           CAPTION: ${{ inputs.caption }}
           WATERMARK: ${{ inputs.watermark }}
+          EMOJI_STYLE: ${{ inputs.emoji_style }}
           ASPECT_MODE: ${{ inputs.aspect_mode }}
-          FACE_FIX: ${{ inputs.face_fix }}
-          ZOOM: ${{ inputs.zoom }}
-          RESOLUTION: ${{ inputs.resolution }}
+          FACE_ZOOM: ${{ inputs.face_zoom }}
           YT_COOKIES: ${{ secrets.YT_COOKIES }}
         run: python3 render.py
 
