@@ -18,14 +18,40 @@ def parse_ts(t):
 def download_source(url):
     out = "source.mp4"
     url = url.strip()
+    if os.path.isfile(out):
+        os.remove(out)
+
     if "drive.google.com" in url:
-        subprocess.run(["gdown", "--fuzzy", url, "-O", out], check=True)
+        m = re.search(r"/d/([a-zA-Z0-9_-]+)|[?&]id=([a-zA-Z0-9_-]+)", url)
+        file_id = (m.group(1) or m.group(2)) if m else ""
+        if not file_id:
+            raise RuntimeError("Invalid Google Drive link format.")
+        dl_url = f"https://drive.usercontent.google.com/download?id={file_id}&export=download&confirm=t"
+        subprocess.run(["curl", "-fsSL", "-A", "Mozilla/5.0", dl_url, "-o", out], check=True)
     elif "youtu.be" in url or "youtube.com" in url:
-        subprocess.run([
-            "yt-dlp", "--no-playlist",
+        cookies_data = os.environ.get("YT_COOKIES", "").strip()
+        cookie_args = []
+        if cookies_data:
+            with open("cookies.txt", "w", encoding="utf-8") as cf:
+                cf.write(cookies_data)
+            cookie_args = ["--cookies", "cookies.txt"]
+
+        cmd = [
+            "yt-dlp", "--no-playlist", "--no-warnings",
             "-f", "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[ext=mp4]/b",
-            "--merge-output-format", "mp4", "-o", out, url
-        ], check=True)
+            "--merge-output-format", "mp4",
+            *cookie_args,
+            "-o", out, url
+        ]
+        res = subprocess.run(cmd, capture_output=True, text=True)
+        if res.returncode != 0:
+            fb_cmd = [
+                "yt-dlp", "--no-playlist", "--no-warnings",
+                "-f", "best[ext=mp4]/best",
+                *cookie_args,
+                "-o", out, url
+            ]
+            subprocess.run(fb_cmd, check=True)
     else:
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
         with urllib.request.urlopen(req, timeout=180) as r, open(out, "wb") as f:
@@ -34,8 +60,9 @@ def download_source(url):
                 if not chunk:
                     break
                 f.write(chunk)
+
     if not os.path.isfile(out) or os.path.getsize(out) < 50000:
-        raise RuntimeError("Video download failed. Set Google Drive sharing to 'Anyone with the link'.")
+        raise RuntimeError("Video download failed. Check Google Drive sharing is 'Anyone with the link' or YT_COOKIES / video availability.")
     return out
 
 def probe_dims(path):
@@ -173,92 +200,4 @@ def make_overlay_png(out_png, W, H, box_y, box_h, caption, watermark):
             lines.append(cur)
         gap = int(round(28 * scale))
         line_h = int(round(font_size * 1.25))
-        base_y = max(line_h * len(lines) + 20, box_y - gap)
-        for idx, line in enumerate(lines):
-            y = base_y - (len(lines) - 1 - idx) * line_h
-            draw_mixed_line(line, W // 2, y)
-
-    if watermark.strip():
-        wm_font, _ = load_font(text_font_path, int(round(28 * scale)))
-        bb = draw.textbbox((0, 0), watermark.strip(), font=wm_font)
-        wm_w = bb[2] - bb[0]
-        wm_y = min(H - 50, box_y + box_h + int(round(28 * scale)))
-        draw.text(((W - wm_w) // 2, wm_y), watermark.strip(), font=wm_font, fill=(255, 255, 255, 130))
-
-    img.save(out_png)
-
-def render_clip(src, idx, start_s, end_s, caption, watermark, aspect_mode, aspect_fix, res_h):
-    dur = max(1.0, end_s - start_s)
-    res_map = {"540": (540, 960), "720": (720, 1280), "1080": (1080, 1920)}
-    W, H = res_map.get(str(res_h), (720, 1280))
-    vw, vh = probe_dims(src)
-    eff_aspect = (vw / max(1, vh)) * float(aspect_fix)
-
-    if aspect_mode == "1:1":
-        box_h = W
-    elif aspect_mode == "4:3":
-        box_h = int(round(W * 0.75))
-    else:
-        box_h = int(round(W * max(0.45, min(1.25, 1.0 / max(0.2, eff_aspect)))))
-    box_h -= box_h % 2
-    box_y = (H - box_h) // 2
-
-    if eff_aspect > (W / max(1, box_h)):
-        draw_h, draw_w = box_h, int(round(box_h * eff_aspect))
-    else:
-        draw_w, draw_h = W, int(round(W / max(0.2, eff_aspect)))
-    draw_w += draw_w % 2
-    draw_h += draw_h % 2
-    cx = max(0, (draw_w - W) // 2)
-    cy = max(0, (draw_h - box_h) // 2)
-
-    ov_png = f"ov_{idx}.png"
-    make_overlay_png(ov_png, W, H, box_y, box_h, caption, watermark)
-
-    out_mp4 = os.path.join(OUT_DIR, f"clip_{idx:02d}.mp4")
-    fc = (
-        f"[0:v]scale={draw_w}:{draw_h}:flags=lanczos,crop={W}:{box_h}:{cx}:{cy},"
-        f"pad={W}:{H}:0:{box_y}:black,setsar=1[bg];"
-        f"[bg][1:v]overlay=0:0:format=auto,format=yuv420p[vout]"
-    )
-    cmd = [
-        "ffmpeg", "-y", "-v", "error",
-        "-ss", f"{start_s:.3f}", "-t", f"{dur:.3f}", "-i", src,
-        "-i", ov_png,
-        "-filter_complex", fc, "-map", "[vout]", "-map", "0:a?",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-threads", "0",
-        "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", out_mp4
-    ]
-    subprocess.run(cmd, check=True)
-    os.remove(ov_png)
-    print(f"Done: {out_mp4} ({start_s:.1f}s -> {end_s:.1f}s)")
-
-def main():
-    url = os.environ["VIDEO_URL"]
-    mode = os.environ.get("MODE", "manual")
-    clips_raw = os.environ.get("CLIPS", "")
-    af_cfg = os.environ.get("AUTOFIND_CONFIG", "5x45")
-    default_cap = os.environ.get("CAPTION", "")
-    watermark = os.environ.get("WATERMARK", "")
-    aspect_mode = os.environ.get("ASPECT_MODE", "1:1")
-    face_fix = float(os.environ.get("FACE_FIX", "0.84"))
-    res = os.environ.get("RESOLUTION", "720")
-
-    src = download_source(url)
-    jobs = []
-    if mode == "autofind":
-        m = re.match(r"(\d+)\s*[xX]\s*(\d+)", af_cfg.strip())
-        cnt, ln = (int(m.group(1)), int(m.group(2))) if m else (5, 45)
-        jobs = autofind_clips(src, cnt, ln)
-    else:
-        for item in [x.strip() for x in clips_raw.split(";") if x.strip()]:
-            parts = [p.strip() for p in item.split("|", 1)]
-            cap = parts[1] if len(parts) > 1 else default_cap
-            t0, t1 = parts[0].split("-", 1)
-            jobs.append((parse_ts(t0), parse_ts(t1), cap))
-
-    for i, (st, en, cap) in enumerate(jobs, 1):
-        render_clip(src, i, st, en, cap or default_cap, watermark, aspect_mode, face_fix, res)
-
-if __name__ == "__main__":
-    main()
+        base_y = max(line_h * len(lines) +
